@@ -1,3 +1,4 @@
+```yaml
 name: build
 
 on:
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
 
     steps:
       - name: checkout
@@ -28,12 +29,30 @@ jobs:
         run: xcodebuild -version
 
       - name: install ldid
-        run: brew install ldid
+        run: |
+          brew unlink openssl@1.1 || true
+
+          if [ -L /usr/local/bin/openssl ]; then
+            TARGET="$(readlink /usr/local/bin/openssl)"
+            if [ "$TARGET" = "/usr/local/opt/openssl@1.1/bin/openssl" ]; then
+              rm /usr/local/bin/openssl
+            fi
+          fi
+
+          brew install ldid
 
       - name: build
         run: |
           chmod +x scripts/build_ipa.sh
           ./scripts/build_ipa.sh
+
+      - name: upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
 
       - name: upload artifact (PR only)
         if: github.event_name == 'pull_request'
@@ -50,7 +69,6 @@ jobs:
         with:
           name: release-ipa
           path: build/lara.ipa
-
 
   release:
     if: github.event_name != 'pull_request'
@@ -76,17 +94,17 @@ jobs:
             COMMITS="no commits in the last 12 hours"
           fi
 
-          echo "COMMITS<<EOF" >> $GITHUB_ENV
-          echo "$COMMITS" >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
+          echo "COMMITS<<EOF" >> "$GITHUB_ENV"
+          echo "$COMMITS" >> "$GITHUB_ENV"
+          echo "EOF" >> "$GITHUB_ENV"
 
       - name: write release notes
         run: |
           cat <<EOF > release_notes.txt
           lara nightly build
-          
+
           Last 12 hours commits:
-          
+
           ${COMMITS}
           EOF
 
@@ -99,10 +117,11 @@ jobs:
             --title "Nightly" \
             --notes "initial nightly" \
             --prerelease
-      
+
           gh release edit nightly \
             --title "Nightly" \
             --notes-file release_notes.txt \
             --prerelease
-      
+
           gh release upload nightly build/lara.ipa --clobber
+```
