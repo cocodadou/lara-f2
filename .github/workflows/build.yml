@@ -1,4 +1,3 @@
-```yaml
 name: build
 
 on:
@@ -124,4 +123,3 @@ jobs:
             --prerelease
 
           gh release upload nightly build/lara.ipa --clobber
-```
